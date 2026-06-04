@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vape 管理</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f5f5f0; color: #1a1a1a; }
+.app { max-width: 480px; margin: 0 auto; padding: 1rem; }
+h2 { font-size: 18px; font-weight: 500; margin-bottom: 1rem; }
+.tabs { display: flex; gap: 4px; margin-bottom: 1rem; }
+.tab { padding: 6px 14px; border: 0.5px solid #ccc; border-radius: 8px; font-size: 13px; background: transparent; color: #666; cursor: pointer; white-space: nowrap; }
+.tab.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+.section { display: none; }
+.section.active { display: block; }
+.card { background: #fff; border: 0.5px solid #e0e0d8; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 12px; }
+.metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 1rem; }
+.metric { background: #f5f5f0; border-radius: 8px; padding: 0.75rem 1rem; }
+.metric-label { font-size: 12px; color: #888; margin-bottom: 4px; }
+.metric-value { font-size: 20px; font-weight: 500; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 0.5px solid #eee; font-size: 14px; }
+.row:last-child { border-bottom: none; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 8px; font-weight: 500; display: inline-block; }
+.badge-a { background: #E6F1FB; color: #0C447C; }
+.badge-b { background: #E1F5EE; color: #085041; }
+.badge-warn { background: #FAEEDA; color: #633806; }
+.badge-ok { background: #EAF3DE; color: #27500A; }
+.badge-zero { background: #fce8e8; color: #7a1f1f; }
+.badge-ord { background: #EEEDFE; color: #3C3489; }
+.badge-mercari { background: #FAECE7; color: #712B13; }
+.badge-yahoo { background: #E6F1FB; color: #0C447C; }
+.section-title { font-size: 13px; font-weight: 500; color: #888; margin-bottom: 8px; }
+.taste-name { font-weight: 500; }
+.sub { font-size: 12px; color: #888; margin-top: 2px; }
+.plus-minus { display: flex; align-items: center; gap: 6px; }
+.pm-btn { width: 28px; height: 28px; border: 0.5px solid #ccc; border-radius: 8px; background: transparent; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.add-form input, .add-form select { width: 100%; margin-bottom: 8px; font-size: 14px; padding: 8px; border: 0.5px solid #ccc; border-radius: 8px; background: #fff; }
+.add-form label { font-size: 12px; color: #888; display: block; margin-bottom: 3px; margin-top: 6px; }
+.btn-primary { width: 100%; padding: 10px; border-radius: 8px; border: none; background: #1a1a1a; color: #fff; font-size: 14px; cursor: pointer; margin-top: 8px; }
+.settle-box { background: #f5f5f0; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 12px; text-align: center; }
+.settle-amount { font-size: 26px; font-weight: 500; margin: 6px 0; }
+.settle-note { font-size: 13px; color: #888; }
+.red { color: #A32D2D; }
+.green { color: #3B6D11; }
+.fee-note { font-size: 11px; color: #888; background: #f5f5f0; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; }
+.price-breakdown { font-size: 12px; color: #888; margin-top: 2px; }
+.sync-status { font-size: 11px; color: #aaa; text-align: right; margin-bottom: 8px; }
+.sync-ok { color: #3B6D11; }
+.sync-err { color: #A32D2D; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h2>Vape 管理</h2>
+  <div id="sync-status" class="sync-status">接続中...</div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('inventory')">在庫</button>
+    <button class="tab" onclick="showTab('sales')">販売記録</button>
+    <button class="tab" onclick="showTab('orders')">発注中</button>
+    <button class="tab" onclick="showTab('settle')">精算</button>
+  </div>
+
+  <!-- 在庫タブ -->
+  <div id="inventory" class="section active">
+    <div class="metric-grid" id="inv-metrics"></div>
+    <p class="section-title">在庫一覧</p>
+    <div class="card" id="inv-list"></div>
+    <p class="section-title" style="margin-top:1rem;">販売を記録する</p>
+    <div class="card add-form">
+      <div class="fee-note">手数料: メルカリ 10% ／ ヤフーフリマ 5%（自動計算）</div>
+      <label>テイスト</label>
+      <select id="sell-taste"></select>
+      <label>販売者</label>
+      <select id="sell-by">
+        <option>Aさん</option>
+        <option>Bさん</option>
+      </select>
+      <label>販売サイト</label>
+      <select id="sell-site" onchange="updateFeePreview()">
+        <option value="メルカリ">メルカリ（手数料10%）</option>
+        <option value="ヤフーフリマ">ヤフーフリマ（手数料5%）</option>
+      </select>
+      <label>販売金額（円）※出品した金額</label>
+      <input type="number" id="sell-price" placeholder="例: 1200" oninput="updateFeePreview()">
+      <div id="fee-preview" style="font-size:13px;color:#888;margin-bottom:6px;min-height:18px;"></div>
+      <button class="btn-primary" onclick="recordSale()">販売を記録する</button>
+    </div>
+  </div>
+
+  <!-- 販売記録タブ -->
+  <div id="sales" class="section">
+    <p class="section-title">販売履歴</p>
+    <div class="card" id="sales-list"></div>
+  </div>
+
+  <!-- 発注中タブ -->
+  <div id="orders" class="section">
+    <p class="section-title">発注中の商品</p>
+    <div id="order-list"></div>
+    <p class="section-title" style="margin-top:1rem;">新規発注を追加</p>
+    <div class="card add-form">
+      <label>テイスト</label>
+      <input type="text" id="ord-taste" placeholder="例: メンソール">
+      <label>発注者</label>
+      <select id="ord-by">
+        <option>Aさん</option>
+        <option>Bさん</option>
+      </select>
+      <label>個数（最大5個）</label>
+      <input type="number" id="ord-qty" placeholder="1〜5" max="5" min="1">
+      <label>仕入れ単価（円）</label>
+      <input type="number" id="ord-cost" placeholder="例: 800">
+      <button class="btn-primary" onclick="addOrder()">発注を追加する</button>
+    </div>
+  </div>
+
+  <!-- 精算タブ -->
+  <div id="settle" class="section">
+    <div class="settle-box" id="settle-box"></div>
+    <p class="section-title">内訳</p>
+    <div class="card" id="settle-detail"></div>
+    <p class="section-title" style="margin-top:1rem;">手動で貸し借り調整</p>
+    <div class="card add-form">
+      <label>支払う人</label>
+      <select id="adj-from">
+        <option>Aさん</option>
+        <option>Bさん</option>
+      </select>
+      <label>金額（円）</label>
+      <input type="number" id="adj-amount" placeholder="例: 500">
+      <label>メモ</label>
+      <input type="text" id="adj-note" placeholder="例: 先日の立替分">
+      <button class="btn-primary" onclick="addAdjust()">調整を追加する</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
+import { getDatabase, ref, onValue, set, push, remove } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBR5QOrjLhLzvDBkzFs8zVpN0BRsXHtwbQ",
+  authDomain: "malone-bar.firebaseapp.com",
+  databaseURL: "https://malone-bar-default-rtdb.firebaseio.com",
+  projectId: "malone-bar",
+  storageBucket: "malone-bar.firebasestorage.app",
+  messagingSenderId: "601396569247",
+  appId: "1:601396569247:web:a64bf317dab6d1b932aeaa",
+  measurementId: "G-SFY73YBMKD"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const SITE_FEES = { 'メルカリ': 0.10, 'ヤフーフリマ': 0.05 };
+
+let inventory = [];
+let sales = [];
+let orders = [];
+let adjustments = [];
+let currentTab = 'inventory';
+
+function setStatus(msg, cls) {
+  const el = document.getElementById('sync-status');
+  el.textContent = msg;
+  el.className = 'sync-status ' + (cls||'');
+}
+
+// Firebase リスナー
+onValue(ref(db, 'inventory'), snap => {
+  inventory = [];
+  snap.forEach(child => inventory.push({_key: child.key, ...child.val()}));
+  if(currentTab==='inventory') renderInventory();
+  if(currentTab==='settle') renderSettle();
+  setStatus('同期済み ✓', 'sync-ok');
+}, () => setStatus('接続エラー', 'sync-err'));
+
+onValue(ref(db, 'sales'), snap => {
+  sales = [];
+  snap.forEach(child => sales.unshift({_key: child.key, ...child.val()}));
+  if(currentTab==='sales') renderSales();
+  if(currentTab==='settle') renderSettle();
+});
+
+onValue(ref(db, 'orders'), snap => {
+  orders = [];
+  snap.forEach(child => orders.push({_key: child.key, ...child.val()}));
+  if(currentTab==='orders') renderOrders();
+});
+
+onValue(ref(db, 'adjustments'), snap => {
+  adjustments = [];
+  snap.forEach(child => adjustments.push({_key: child.key, ...child.val()}));
+  if(currentTab==='settle') renderSettle();
+});
+
+function calcNet(price, site) {
+  return Math.round(price * (1 - SITE_FEES[site]));
+}
+
+window.showTab = function(id) {
+  currentTab = id;
+  ['inventory','sales','orders','settle'].forEach((t,i)=>{
+    document.querySelectorAll('.tab')[i].classList.toggle('active', t===id);
+    document.getElementById(t).classList.toggle('active', t===id);
+  });
+  if(id==='inventory') renderInventory();
+  if(id==='sales') renderSales();
+  if(id==='orders') renderOrders();
+  if(id==='settle') renderSettle();
+};
+
+window.updateFeePreview = function() {
+  const price = parseInt(document.getElementById('sell-price').value);
+  const site = document.getElementById('sell-site').value;
+  const preview = document.getElementById('fee-preview');
+  if(!price) { preview.textContent = ''; return; }
+  const fee = Math.round(price * SITE_FEES[site]);
+  const net = price - fee;
+  preview.textContent = '手数料 ¥' + fee.toLocaleString() + ' → 手取り ¥' + net.toLocaleString();
+};
+
+function renderInventory() {
+  const totalA = inventory.filter(i=>i.owner==='A').reduce((s,i)=>s+i.qty,0);
+  const totalB = inventory.filter(i=>i.owner==='B').reduce((s,i)=>s+i.qty,0);
+  document.getElementById('inv-metrics').innerHTML =
+    '<div class="metric"><div class="metric-label">Aさんの在庫</div><div class="metric-value">' + totalA + '個</div></div>' +
+    '<div class="metric"><div class="metric-label">Bさんの在庫</div><div class="metric-value">' + totalB + '個</div></div>' +
+    '<div class="metric"><div class="metric-label">合計在庫</div><div class="metric-value">' + (totalA+totalB) + '個</div></div>' +
+    '<div class="metric"><div class="metric-label">テイスト数</div><div class="metric-value">' + inventory.length + '種</div></div>';
+
+  let html = '';
+  if(inventory.length===0) {
+    html = '<div class="row"><span style="color:#aaa;font-size:14px;">在庫がありません</span></div>';
+  } else {
+    inventory.forEach(function(item) {
+      const badgeClass = item.qty === 0 ? 'badge-zero' : item.qty === 1 ? 'badge-warn' : 'badge-ok';
+      const qtyLabel = item.qty === 0 ? '0個 切れ' : item.qty === 1 ? '1個 ⚠' : item.qty + '個';
+      html += '<div class="row">' +
+        '<div>' +
+          '<div class="taste-name">' + item.taste + '</div>' +
+          '<div class="sub">仕入値 ¥' + Number(item.cost).toLocaleString() + ' <span class="badge ' + (item.owner==='A'?'badge-a':'badge-b') + '">' + item.owner + 'さん</span></div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;">' +
+          '<span class="badge ' + badgeClass + '">' + qtyLabel + '</span>' +
+          '<div class="plus-minus">' +
+            '<button class="pm-btn" onclick="changeQty(\'' + item._key + '\',-1)">−</button>' +
+            '<button class="pm-btn" onclick="changeQty(\'' + item._key + '\',1)">+</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('inv-list').innerHTML = html;
+
+  const sel = document.getElementById('sell-taste');
+  const available = inventory.filter(i=>i.qty>0);
+  sel.innerHTML = available.length > 0
+    ? available.map(i=>'<option>'+i.taste+'</option>').join('')
+    : '<option>在庫なし</option>';
+}
+
+window.changeQty = function(key, delta) {
+  const item = inventory.find(i=>i._key===key);
+  if(!item) return;
+  const newQty = Math.max(0, item.qty + delta);
+  set(ref(db, 'inventory/' + key + '/qty'), newQty);
+};
+
+window.recordSale = function() {
+  const taste = document.getElementById('sell-taste').value;
+  const seller = document.getElementById('sell-by').value;
+  const site = document.getElementById('sell-site').value;
+  const price = parseInt(document.getElementById('sell-price').value);
+  if(!price) { alert('販売金額を入力してください'); return; }
+  const item = inventory.find(i=>i.taste===taste);
+  if(!item || item.qty <= 0) { alert('在庫がありません'); return; }
+  const net = calcNet(price, site);
+  const fee = price - net;
+  const today = new Date();
+  const date = String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
+  set(ref(db, 'inventory/' + item._key + '/qty'), item.qty - 1);
+  push(ref(db, 'sales'), {taste:taste, owner:item.owner, seller:seller, site:site, price:price, net:net, date:date});
+  document.getElementById('sell-price').value = '';
+  document.getElementById('fee-preview').textContent = '';
+  alert(taste + 'を記録しました！\n販売額: ¥' + price.toLocaleString() + '\n手数料: ¥' + fee.toLocaleString() + '\n手取り: ¥' + net.toLocaleString());
+};
+
+function renderSales() {
+  let html = '';
+  if(sales.length===0) {
+    html = '<div class="row"><span style="color:#aaa;font-size:14px;">まだ販売記録がありません</span></div>';
+  } else {
+    sales.forEach(function(s) {
+      const fee = s.price - s.net;
+      html += '<div class="row">' +
+        '<div>' +
+          '<div class="taste-name">' + s.taste + '</div>' +
+          '<div class="sub">' + s.date + ' · <span class="badge ' + (s.site==='メルカリ'?'badge-mercari':'badge-yahoo') + '">' + s.site + '</span> · 出品: ' + s.seller + '</div>' +
+          '<div class="price-breakdown">¥' + Number(s.price).toLocaleString() + ' − 手数料¥' + fee.toLocaleString() + ' = 手取り¥' + Number(s.net).toLocaleString() + '</div>' +
+        '</div>' +
+        '<div style="text-align:right;">' +
+          '<div style="font-weight:500;">¥' + Number(s.net).toLocaleString() + '</div>' +
+          '<div class="sub"><span class="badge ' + (s.owner==='A'?'badge-a':'badge-b') + '">' + s.owner + 'さん</span></div>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('sales-list').innerHTML = html;
+}
+
+function renderOrders() {
+  let html = '';
+  if(orders.length===0) {
+    html = '<div class="card"><div class="row"><span style="color:#aaa;font-size:14px;">発注中の商品はありません</span></div></div>';
+  } else {
+    orders.forEach(function(o) {
+      html += '<div class="card">' +
+        '<div class="row">' +
+          '<div>' +
+            '<div class="taste-name">' + o.taste + ' × ' + o.qty + '個</div>' +
+            '<div class="sub">発注: ' + o.by + 'さん · 仕入値 ¥' + Number(o.cost).toLocaleString() + '/個 · 合計 ¥' + (o.cost*o.qty).toLocaleString() + '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+            '<span class="badge badge-ord">' + o.status + '</span>' +
+            '<button class="pm-btn" onclick="receiveOrder(\'' + o._key + '\')" title="入荷済みにする">✓</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('order-list').innerHTML = html;
+}
+
+window.receiveOrder = function(key) {
+  const o = orders.find(i=>i._key===key);
+  if(!o) return;
+  const item = inventory.find(i=>i.taste===o.taste);
+  if(item) {
+    set(ref(db, 'inventory/' + item._key + '/qty'), item.qty + o.qty);
+  } else {
+    push(ref(db, 'inventory'), {taste:o.taste, owner:o.by, qty:o.qty, cost:o.cost});
+  }
+  remove(ref(db, 'orders/' + key));
+  alert(o.taste + 'が入荷しました！在庫に追加しました。');
+};
+
+window.addOrder = function() {
+  const taste = document.getElementById('ord-taste').value.trim();
+  const by = document.getElementById('ord-by').value;
+  const qty = parseInt(document.getElementById('ord-qty').value);
+  const cost = parseInt(document.getElementById('ord-cost').value);
+  if(!taste||!qty||!cost) { alert('全項目を入力してください'); return; }
+  if(qty>5) { alert('1回の仕入れは5個までです'); return; }
+  push(ref(db, 'orders'), {taste:taste, by:by, qty:qty, cost:cost, status:'注文済み'});
+  document.getElementById('ord-taste').value='';
+  document.getElementById('ord-qty').value='';
+  document.getElementById('ord-cost').value='';
+};
+
+function renderSettle() {
+  let bOwesA = 0;
+  let aOwesB = 0;
+  sales.forEach(function(s) {
+    if(s.owner==='A' && s.seller==='Bさん') bOwesA += s.net;
+    if(s.owner==='B' && s.seller==='Aさん') aOwesB += s.net;
+  });
+  adjustments.forEach(function(a) {
+    if(a.from==='A') aOwesB += a.amount;
+    else bOwesA += a.amount;
+  });
+  const net = bOwesA - aOwesB;
+  let settleHTML = '';
+  if(net > 0) {
+    settleHTML = '<div class="settle-note">Bさん → Aさん</div><div class="settle-amount green">¥' + net.toLocaleString() + '</div><div class="settle-note">Bさんがこの金額をAさんに渡す</div>';
+  } else if(net < 0) {
+    settleHTML = '<div class="settle-note">Aさん → Bさん</div><div class="settle-amount red">¥' + Math.abs(net).toLocaleString() + '</div><div class="settle-note">Aさんがこの金額をBさんに渡す</div>';
+  } else {
+    settleHTML = '<div class="settle-amount">¥0</div><div class="settle-note">精算なし！ちょうど同じです</div>';
+  }
+  document.getElementById('settle-box').innerHTML = settleHTML;
+
+  let detail =
+    '<div class="row"><span style="font-size:13px;">BさんがA商品を販売（手取り計）</span><span style="font-weight:500;">¥' + bOwesA.toLocaleString() + '</span></div>' +
+    '<div class="row"><span style="font-size:13px;">AさんがB商品を販売（手取り計）</span><span style="font-weight:500;">¥' + aOwesB.toLocaleString() + '</span></div>';
+  adjustments.forEach(function(a) {
+    detail += '<div class="row"><span style="font-size:13px;">' + a.from + 'さん→' + (a.from==='A'?'B':'A') + 'さん: ' + a.note + '</span><span style="font-weight:500;">¥' + Number(a.amount).toLocaleString() + '</span></div>';
+  });
+  document.getElementById('settle-detail').innerHTML = detail;
+}
+
+window.addAdjust = function() {
+  const from = document.getElementById('adj-from').value === 'Aさん' ? 'A' : 'B';
+  const amount = parseInt(document.getElementById('adj-amount').value);
+  const note = document.getElementById('adj-note').value || '手動調整';
+  if(!amount) { alert('金額を入力してください'); return; }
+  push(ref(db, 'adjustments'), {from:from, amount:amount, note:note});
+  document.getElementById('adj-amount').value='';
+  document.getElementById('adj-note').value='';
+};
+
+</script>
+</body>
+</html>
