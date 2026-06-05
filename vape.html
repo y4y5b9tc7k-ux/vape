@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vape 管理</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f5f5f0; color: #1a1a1a; }
+.app { max-width: 480px; margin: 0 auto; padding: 1rem; }
+h2 { font-size: 18px; font-weight: 500; margin-bottom: 0.25rem; }
+.sync-status { font-size: 11px; text-align: right; margin-bottom: 0.75rem; }
+.sync-ok { color: #3B6D11; }
+.sync-err { color: #A32D2D; }
+.tabs { display: flex; gap: 4px; margin-bottom: 1rem; overflow-x: auto; }
+.tab { padding: 6px 12px; border: 0.5px solid #ccc; border-radius: 8px; font-size: 13px; background: transparent; color: #666; cursor: pointer; white-space: nowrap; }
+.tab.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+.section { display: none; }
+.section.active { display: block; }
+.card { background: #fff; border: 0.5px solid #e0e0d8; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 12px; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 0.5px solid #eee; font-size: 14px; }
+.row:last-child { border-bottom: none; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 8px; font-weight: 500; display: inline-block; }
+.badge-a { background: #E6F1FB; color: #0C447C; }
+.badge-b { background: #E1F5EE; color: #085041; }
+.badge-warn { background: #FAEEDA; color: #633806; }
+.badge-ok { background: #EAF3DE; color: #27500A; }
+.badge-ord { background: #EEEDFE; color: #3C3489; }
+.badge-mercari { background: #FAECE7; color: #712B13; }
+.badge-yahoo { background: #E6F1FB; color: #0C447C; }
+.badge-vape { background: #FFF0F0; color: #8B0000; border: 0.5px solid #ffcccc; }
+.section-title { font-size: 13px; font-weight: 500; color: #888; margin-bottom: 8px; }
+.taste-name { font-weight: 500; }
+.sub { font-size: 12px; color: #888; margin-top: 2px; }
+.plus-minus { display: flex; align-items: center; gap: 6px; }
+.pm-btn { width: 28px; height: 28px; border: 0.5px solid #ccc; border-radius: 8px; background: transparent; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.add-form input, .add-form select { width: 100%; margin-bottom: 8px; font-size: 14px; padding: 8px; border: 0.5px solid #ccc; border-radius: 8px; background: #fff; }
+.add-form label { font-size: 12px; color: #888; display: block; margin-bottom: 3px; margin-top: 6px; }
+.btn-primary { width: 100%; padding: 10px; border-radius: 8px; border: none; background: #1a1a1a; color: #fff; font-size: 14px; cursor: pointer; margin-top: 8px; }
+.btn-danger { background: #fff; color: #A32D2D; border: 0.5px solid #A32D2D; border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.settle-box { background: #f5f5f0; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 12px; text-align: center; }
+.settle-amount { font-size: 26px; font-weight: 500; margin: 6px 0; }
+.settle-note { font-size: 13px; color: #888; }
+.red { color: #A32D2D; }
+.green { color: #3B6D11; }
+.fee-note { font-size: 11px; color: #888; background: #f5f5f0; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; }
+.price-breakdown { font-size: 12px; color: #888; margin-top: 2px; }
+.empty { color: #aaa; font-size: 14px; padding: 8px 0; text-align: center; }
+.vape-loan-box { background: #FFF8F8; border: 0.5px solid #ffcccc; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 12px; }
+.vape-loan-title { font-size: 13px; font-weight: 500; color: #8B0000; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h2>Vape 管理</h2>
+  <div id="sync-status" class="sync-status">接続中...</div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-inventory" onclick="showTab('inventory')">在庫</button>
+    <button class="tab" id="tab-sales" onclick="showTab('sales')">販売記録</button>
+    <button class="tab" id="tab-orders" onclick="showTab('orders')">発注中</button>
+    <button class="tab" id="tab-settle" onclick="showTab('settle')">精算</button>
+  </div>
+
+  <!-- 在庫タブ -->
+  <div id="inventory" class="section active">
+    <p class="section-title">在庫一覧</p>
+    <div class="card" id="inv-list"></div>
+    <p class="section-title" style="margin-top:1rem;">在庫を追加する</p>
+    <div class="card add-form">
+      <label>テイスト名</label>
+      <input type="text" id="inv-taste" placeholder="例: ブルーベリー">
+      <label>担当者</label>
+      <select id="inv-owner">
+        <option value="アサノ">アサノ</option>
+        <option value="ちぇる">ちぇる</option>
+      </select>
+      <label>個数</label>
+      <input type="number" id="inv-qty" placeholder="例: 3" min="1">
+      <label>仕入れ単価（円）</label>
+      <input type="number" id="inv-cost" placeholder="例: 800">
+      <button class="btn-primary" onclick="addInventory()">在庫を追加する</button>
+    </div>
+  </div>
+
+  <!-- 販売記録タブ -->
+  <div id="sales" class="section">
+    <p class="section-title">販売履歴</p>
+    <div class="card" id="sales-list"></div>
+    <p class="section-title" style="margin-top:1rem;">販売を記録する</p>
+    <div class="card add-form">
+      <div class="fee-note">手数料: メルカリ 10% ／ ヤフーフリマ 5% ／ 資材費・送料 270円（自動控除）<br>※相手の在庫を売った場合、仕入れ単価分が自動で貸し借りに記録されます</div>
+      <label>テイスト（在庫から選択）</label>
+      <select id="sell-taste"></select>
+      <label>販売者</label>
+      <select id="sell-by">
+        <option>アサノ</option>
+        <option>ちぇる</option>
+      </select>
+      <label>販売サイト</label>
+      <select id="sell-site" onchange="updateFeePreview()">
+        <option value="メルカリ">メルカリ（手数料10%）</option>
+        <option value="ヤフーフリマ">ヤフーフリマ（手数料5%）</option>
+      </select>
+      <label>販売金額（円）※出品した金額</label>
+      <input type="number" id="sell-price" placeholder="例: 1200" oninput="updateFeePreview()">
+      <div id="fee-preview" style="font-size:13px;color:#888;margin-bottom:6px;min-height:18px;"></div>
+      <button class="btn-primary" onclick="recordSale()">販売を記録する</button>
+    </div>
+  </div>
+
+
+
+  <!-- 発注中タブ -->
+  <div id="orders" class="section">
+    <p class="section-title">発注中の商品</p>
+    <div id="order-list"></div>
+    <p class="section-title" style="margin-top:1rem;">新規発注を追加</p>
+    <div class="card add-form">
+      <label>テイスト名</label>
+      <input type="text" id="ord-taste" placeholder="例: ブルーベリー">
+      <label>発注者</label>
+      <select id="ord-by">
+        <option>アサノ</option>
+        <option>ちぇる</option>
+      </select>
+      <label>個数（最大5個）</label>
+      <input type="number" id="ord-qty" placeholder="1〜5" max="5" min="1">
+      <label>仕入れ単価（円）</label>
+      <input type="number" id="ord-cost" placeholder="例: 800">
+      <button class="btn-primary" onclick="addOrder()">発注を追加する</button>
+    </div>
+  </div>
+
+  <!-- 精算タブ -->
+  <div id="settle" class="section">
+    <div class="settle-box" id="settle-box"></div>
+
+    <div class="vape-loan-box">
+      <div class="vape-loan-title">🚬 Vape貸し借り記録（仕入れ単価ベース）</div>
+      <div id="vape-loan-list"></div>
+    </div>
+
+    <p class="section-title">販売売上の精算内訳</p>
+    <div class="card" id="settle-detail"></div>
+
+    <p class="section-title" style="margin-top:1rem;">手動で貸し借り調整</p>
+    <div class="card add-form">
+      <label>支払う人</label>
+      <select id="adj-from">
+        <option>アサノ</option>
+        <option>ちぇる</option>
+      </select>
+      <label>金額（円）</label>
+      <input type="number" id="adj-amount" placeholder="例: 500">
+      <label>メモ</label>
+      <input type="text" id="adj-note" placeholder="例: 先日の立替分">
+      <button class="btn-primary" onclick="addAdjust()">調整を追加する</button>
+    </div>
+    <p class="section-title" style="margin-top:1rem;">手動調整履歴</p>
+    <div class="card" id="adj-list"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+var firebaseConfig = {
+  apiKey: "AIzaSyBR5QOrjLhLzvDBkzFs8zVpN0BRsXHtwbQ",
+  authDomain: "malone-bar.firebaseapp.com",
+  databaseURL: "https://malone-bar-default-rtdb.firebaseio.com",
+  projectId: "malone-bar",
+  storageBucket: "malone-bar.firebasestorage.app",
+  messagingSenderId: "601396569247",
+  appId: "1:601396569247:web:a64bf317dab6d1b932aeaa"
+};
+firebase.initializeApp(firebaseConfig);
+var db = firebase.database();
+
+var SITE_FEES = { 'メルカリ': 0.10, 'ヤフーフリマ': 0.05 };
+var SHIPPING_COST = 270;
+
+var inventory = [];
+var sales = [];
+var orders = [];
+var adjustments = [];
+var currentTab = 'inventory';
+
+function setStatus(msg, cls) {
+  var el = document.getElementById('sync-status');
+  el.textContent = msg;
+  el.className = 'sync-status ' + (cls||'');
+}
+
+db.ref('inventory').on('value', function(snap) {
+  inventory = [];
+  snap.forEach(function(child) { inventory.push(Object.assign({_key: child.key}, child.val())); });
+  if(currentTab==='inventory') renderInventory();
+  if(currentTab==='settle') renderSettle();
+  setStatus('同期済み ✓', 'sync-ok');
+}, function() { setStatus('接続エラー', 'sync-err'); });
+
+db.ref('sales').on('value', function(snap) {
+  sales = [];
+  snap.forEach(function(child) { sales.unshift(Object.assign({_key: child.key}, child.val())); });
+  if(currentTab==='sales') renderSales();
+  if(currentTab==='settle') renderSettle();
+});
+
+db.ref('orders').on('value', function(snap) {
+  orders = [];
+  snap.forEach(function(child) { orders.push(Object.assign({_key: child.key}, child.val())); });
+  if(currentTab==='orders') renderOrders();
+});
+
+db.ref('adjustments').on('value', function(snap) {
+  adjustments = [];
+  snap.forEach(function(child) { adjustments.push(Object.assign({_key: child.key}, child.val())); });
+  if(currentTab==='settle') renderSettle();
+});
+
+function showTab(id) {
+  currentTab = id;
+  ['inventory','sales','orders','settle'].forEach(function(t) {
+    document.getElementById('tab-'+t).classList.toggle('active', t===id);
+    document.getElementById(t).classList.toggle('active', t===id);
+  });
+  if(id==='inventory') renderInventory();
+  if(id==='sales') renderSales();
+  if(id==='orders') renderOrders();
+  if(id==='settle') renderSettle();
+}
+
+function updateFeePreview() {
+  var price = parseInt(document.getElementById('sell-price').value);
+  var site = document.getElementById('sell-site').value;
+  var preview = document.getElementById('fee-preview');
+  if(!price) { preview.textContent = ''; return; }
+  var fee = Math.round(price * SITE_FEES[site]);
+  var net = price - fee - SHIPPING_COST;
+
+  // 選択中の在庫の担当者チェック
+  var sel = document.getElementById('sell-taste');
+  var invKey = sel.value;
+  var seller = document.getElementById('sell-by').value;
+  var item = inventory.find(function(i){ return i._key===invKey; });
+  var loanNote = '';
+  if(item && item.owner !== seller) {
+    loanNote = ' ／ 🚬Vape借り: ¥' + Number(item.cost).toLocaleString() + '（仕入値）が自動記録';
+  }
+  preview.textContent = '手数料 ¥' + fee.toLocaleString() + ' + 資材・送料 ¥270 → 手取り ¥' + net.toLocaleString() + loanNote;
+}
+
+function renderInventory() {
+  var visible = inventory.filter(function(i){ return i.qty > 0; });
+  var html = '';
+  if(visible.length === 0) {
+    html = '<div class="empty">在庫がありません</div>';
+  } else {
+    visible.forEach(function(item) {
+      var badgeClass = item.qty === 1 ? 'badge-warn' : 'badge-ok';
+      html += '<div class="row">' +
+        '<div>' +
+          '<div class="taste-name">' + item.taste + '</div>' +
+          '<div class="sub">仕入値 ¥' + Number(item.cost).toLocaleString() + ' <span class="badge ' + (item.owner==='アサノ'?'badge-a':'badge-b') + '">' + item.owner + '</span></div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;">' +
+          '<span class="badge ' + badgeClass + '">' + item.qty + '個' + (item.qty===1?' ⚠':'') + '</span>' +
+          '<div class="plus-minus">' +
+            '<button class="pm-btn" onclick="changeQty(\'' + item._key + '\',-1)">−</button>' +
+            '<button class="pm-btn" onclick="changeQty(\'' + item._key + '\',1)">+</button>' +
+          '</div>' +
+          '<button class="btn-danger" onclick="deleteInv(\'' + item._key + '\')">削除</button>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('inv-list').innerHTML = html;
+
+  var available = inventory.filter(function(i){ return i.qty > 0; });
+  var sel = document.getElementById('sell-taste');
+  if(sel) sel.innerHTML = available.length > 0
+    ? available.map(function(i){ return '<option value="' + i._key + '">' + i.taste + ' (' + i.owner + '・' + i.qty + '個)</option>'; }).join('')
+    : '<option value="">在庫なし</option>';
+}
+
+function addInventory() {
+  var taste = document.getElementById('inv-taste').value.trim();
+  var owner = document.getElementById('inv-owner').value;
+  var qty = parseInt(document.getElementById('inv-qty').value);
+  var cost = parseInt(document.getElementById('inv-cost').value);
+  if(!taste||!qty||!cost) { alert('全項目を入力してください'); return; }
+  var existing = inventory.find(function(i){ return i.taste===taste && i.owner===owner; });
+  if(existing) {
+    db.ref('inventory/' + existing._key + '/qty').set(existing.qty + qty);
+  } else {
+    db.ref('inventory').push({taste:taste, owner:owner, qty:qty, cost:cost});
+  }
+  document.getElementById('inv-taste').value='';
+  document.getElementById('inv-qty').value='';
+  document.getElementById('inv-cost').value='';
+  alert(taste + ' ' + qty + '個を追加しました！');
+}
+
+function changeQty(key, delta) {
+  var item = inventory.find(function(i){ return i._key===key; });
+  if(!item) return;
+  var newQty = Math.max(0, item.qty + delta);
+  db.ref('inventory/' + key + '/qty').set(newQty);
+}
+
+function deleteInv(key) {
+  if(confirm('この在庫を削除しますか？')) db.ref('inventory/' + key).remove();
+}
+
+function recordSale() {
+  var sel = document.getElementById('sell-taste');
+  var invKey = sel.value;
+  var seller = document.getElementById('sell-by').value;
+  var site = document.getElementById('sell-site').value;
+  var price = parseInt(document.getElementById('sell-price').value);
+  if(!price) { alert('販売金額を入力してください'); return; }
+  var item = inventory.find(function(i){ return i._key===invKey; });
+  if(!item || item.qty <= 0) { alert('在庫がありません'); return; }
+  var fee = Math.round(price * SITE_FEES[site]);
+  var net = price - fee - SHIPPING_COST;
+  var today = new Date();
+  var date = String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
+
+  // 相手の在庫を売った場合 → 仕入れ単価分をVape貸し借りとして自動記録
+  var loanNote = '';
+  if(item.owner !== seller) {
+    var loanFrom = seller; // 借りた人（在庫を使った人）
+    var loanTo = item.owner; // 貸した人（在庫の持ち主）
+    db.ref('adjustments').push({
+      from: loanFrom,
+      amount: Number(item.cost),
+      note: '🚬Vape借り: ' + item.taste + ' 1個（仕入値¥' + Number(item.cost).toLocaleString() + '）',
+      type: 'vape_loan',
+      date: date
+    });
+    loanNote = '\n🚬Vape借り: ' + loanFrom + 'が' + loanTo + 'から' + item.taste + '1個借り（¥' + Number(item.cost).toLocaleString() + '）を自動記録しました';
+  }
+
+  db.ref('inventory/' + item._key + '/qty').set(item.qty - 1);
+  db.ref('sales').push({taste:item.taste, owner:item.owner, seller:seller, site:site, price:price, fee:fee, net:net, date:date});
+  document.getElementById('sell-price').value = '';
+  document.getElementById('fee-preview').textContent = '';
+  alert(item.taste + 'を記録しました！\n販売額: ¥' + price.toLocaleString() + '\n手数料: ¥' + fee.toLocaleString() + '\n資材・送料: ¥270\n手取り: ¥' + net.toLocaleString() + loanNote);
+}
+
+function renderSales() {
+  var html = '';
+  if(sales.length===0) {
+    html = '<div class="empty">まだ販売記録がありません</div>';
+  } else {
+    sales.forEach(function(s) {
+      var crossOwner = s.owner !== s.seller;
+      html += '<div class="row">' +
+        '<div>' +
+          '<div class="taste-name">' + s.taste + (crossOwner ? ' <span class="badge badge-vape">🚬借り</span>' : '') + '</div>' +
+          '<div class="sub">' + s.date + ' · <span class="badge ' + (s.site==='メルカリ'?'badge-mercari':'badge-yahoo') + '">' + s.site + '</span> · ' + s.seller + '</div>' +
+          '<div class="price-breakdown">¥' + Number(s.price).toLocaleString() + ' − 手数料¥' + Number(s.fee).toLocaleString() + ' − 資材¥270 = ¥' + Number(s.net).toLocaleString() + '</div>' +
+        '</div>' +
+        '<div style="text-align:right;">' +
+          '<div style="font-weight:500;">¥' + Number(s.net).toLocaleString() + '</div>' +
+          '<div class="sub"><span class="badge ' + (s.owner==='アサノ'?'badge-a':'badge-b') + '">' + s.owner + 'の在庫</span></div>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('sales-list').innerHTML = html;
+}
+
+function renderOrders() {
+  var html = '';
+  if(orders.length===0) {
+    html = '<div class="card"><div class="empty">発注中の商品はありません</div></div>';
+  } else {
+    orders.forEach(function(o) {
+      html += '<div class="card">' +
+        '<div class="row">' +
+          '<div>' +
+            '<div class="taste-name">' + o.taste + ' × ' + o.qty + '個</div>' +
+            '<div class="sub">発注: ' + o.by + ' · ¥' + Number(o.cost).toLocaleString() + '/個 · 合計¥' + (o.cost*o.qty).toLocaleString() + '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+            '<span class="badge badge-ord">' + o.status + '</span>' +
+            '<button class="pm-btn" onclick="receiveOrder(\'' + o._key + '\')" title="入荷済み">✓</button>' +
+            '<button class="btn-danger" onclick="deleteOrder(\'' + o._key + '\')">削除</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('order-list').innerHTML = html;
+}
+
+function receiveOrder(key) {
+  var o = orders.find(function(i){ return i._key===key; });
+  if(!o) return;
+  var existing = inventory.find(function(i){ return i.taste===o.taste && i.owner===o.by; });
+  if(existing) {
+    db.ref('inventory/' + existing._key + '/qty').set(existing.qty + o.qty);
+  } else {
+    db.ref('inventory').push({taste:o.taste, owner:o.by, qty:o.qty, cost:o.cost});
+  }
+  db.ref('orders/' + key).remove();
+  alert(o.taste + 'が入荷しました！');
+}
+
+function deleteOrder(key) {
+  if(confirm('この発注を削除しますか？')) db.ref('orders/' + key).remove();
+}
+
+function addOrder() {
+  var taste = document.getElementById('ord-taste').value.trim();
+  var by = document.getElementById('ord-by').value;
+  var qty = parseInt(document.getElementById('ord-qty').value);
+  var cost = parseInt(document.getElementById('ord-cost').value);
+  if(!taste||!qty||!cost) { alert('全項目を入力してください'); return; }
+  if(qty>5) { alert('1回の仕入れは5個までです'); return; }
+  db.ref('orders').push({taste:taste, by:by, qty:qty, cost:cost, status:'注文済み'});
+  document.getElementById('ord-taste').value='';
+  document.getElementById('ord-qty').value='';
+  document.getElementById('ord-cost').value='';
+  alert(taste + ' ' + qty + '個の発注を追加しました！');
+}
+
+function renderSettle() {
+  // Vape貸し借り（仕入れ単価ベース）
+  var vapeLoanAsanoOwes = 0; // アサノがちぇるに払う
+  var vapeLoanCheruOwes = 0; // ちぇるがアサノに払う
+  var vapeLoanLogs = [];
+
+  adjustments.forEach(function(a) {
+    if(a.type === 'vape_loan') {
+      if(a.from === 'アサノ') {
+        vapeLoanAsanoOwes += Number(a.amount);
+      } else {
+        vapeLoanCheruOwes += Number(a.amount);
+      }
+      vapeLoanLogs.push(a);
+    }
+  });
+
+  // 手動調整（Vape貸し借り以外）
+  var manualAsanoOwes = 0;
+  var manualCheruOwes = 0;
+  adjustments.forEach(function(a) {
+    if(a.type !== 'vape_loan') {
+      if(a.from === 'アサノ') manualAsanoOwes += Number(a.amount);
+      else manualCheruOwes += Number(a.amount);
+    }
+  });
+
+  var netVape = vapeLoanAsanoOwes - vapeLoanCheruOwes;
+  var netManual = manualAsanoOwes - manualCheruOwes;
+  var totalNet = netVape + netManual;
+
+  // 精算ボックス
+  var settleHTML = '';
+  if(totalNet > 0) {
+    settleHTML = '<div class="settle-note">アサノ → ちぇる</div><div class="settle-amount red">¥' + totalNet.toLocaleString() + '</div><div class="settle-note">アサノがこの金額をちぇるに渡す</div>';
+  } else if(totalNet < 0) {
+    settleHTML = '<div class="settle-note">ちぇる → アサノ</div><div class="settle-amount green">¥' + Math.abs(totalNet).toLocaleString() + '</div><div class="settle-note">ちぇるがこの金額をアサノに渡す</div>';
+  } else {
+    settleHTML = '<div class="settle-amount">¥0</div><div class="settle-note">精算なし！ちょうど同じです</div>';
+  }
+  document.getElementById('settle-box').innerHTML = settleHTML;
+
+  // Vape貸し借りリスト
+  var vapeHtml = '';
+  if(vapeLoanLogs.length === 0) {
+    vapeHtml = '<div class="empty">Vapeの貸し借りはありません</div>';
+  } else {
+    vapeLoanLogs.forEach(function(a) {
+      vapeHtml += '<div class="row">' +
+        '<div>' +
+          '<span class="badge badge-vape">🚬Vape借り</span>' +
+          '<span style="font-size:13px;margin-left:6px;">' + a.from + ' が借りた</span>' +
+          '<div class="sub">' + (a.date||'') + ' · ' + a.note.replace('🚬Vape借り: ','') + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;">' +
+          '<span style="font-weight:500;">¥' + Number(a.amount).toLocaleString() + '</span>' +
+          '<button class="btn-danger" onclick="deleteAdj(\'' + a._key + '\')">削除</button>' +
+        '</div>' +
+      '</div>';
+    });
+    var netVapeLabel = netVape > 0
+      ? 'アサノがちぇるに ¥' + netVape.toLocaleString() + ' 支払い'
+      : netVape < 0
+        ? 'ちぇるがアサノに ¥' + Math.abs(netVape).toLocaleString() + ' 支払い'
+        : '相殺でゼロ';
+    vapeHtml += '<div style="padding-top:8px;font-size:12px;color:#8B0000;font-weight:500;">合計: ' + netVapeLabel + '</div>';
+  }
+  document.getElementById('vape-loan-list').innerHTML = vapeHtml;
+
+  // 内訳
+  var detail = '<div class="row"><span style="font-size:13px;">🚬 Vape貸し借り（仕入値ベース）</span><span style="font-weight:500;">' +
+    (netVape > 0 ? 'アサノ→ちぇる ¥'+netVape.toLocaleString() : netVape < 0 ? 'ちぇる→アサノ ¥'+Math.abs(netVape).toLocaleString() : '¥0') +
+    '</span></div>' +
+    '<div class="row"><span style="font-size:13px;">📝 手動調整</span><span style="font-weight:500;">' +
+    (netManual > 0 ? 'アサノ→ちぇる ¥'+netManual.toLocaleString() : netManual < 0 ? 'ちぇる→アサノ ¥'+Math.abs(netManual).toLocaleString() : '¥0') +
+    '</span></div>';
+  document.getElementById('settle-detail').innerHTML = detail;
+
+  // 手動調整履歴
+  var adjHtml = '';
+  var manualAdjs = adjustments.filter(function(a){ return a.type !== 'vape_loan'; });
+  if(manualAdjs.length===0) {
+    adjHtml = '<div class="empty">手動調整はありません</div>';
+  } else {
+    manualAdjs.forEach(function(a) {
+      adjHtml += '<div class="row">' +
+        '<span style="font-size:13px;">' + a.from + ' → ' + (a.from==='アサノ'?'ちぇる':'アサノ') + ': ' + a.note + '</span>' +
+        '<div style="display:flex;gap:8px;align-items:center;">' +
+          '<span style="font-weight:500;">¥' + Number(a.amount).toLocaleString() + '</span>' +
+          '<button class="btn-danger" onclick="deleteAdj(\'' + a._key + '\')">削除</button>' +
+        '</div>' +
+      '</div>';
+    });
+  }
+  document.getElementById('adj-list').innerHTML = adjHtml;
+}
+
+function addAdjust() {
+  var from = document.getElementById('adj-from').value;
+  var amount = parseInt(document.getElementById('adj-amount').value);
+  var note = document.getElementById('adj-note').value || '手動調整';
+  if(!amount) { alert('金額を入力してください'); return; }
+  var today = new Date();
+  var date = String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
+  db.ref('adjustments').push({from:from, amount:amount, note:note, date:date});
+  document.getElementById('adj-amount').value='';
+  document.getElementById('adj-note').value='';
+}
+
+function deleteAdj(key) {
+  if(confirm('この記録を削除しますか？')) db.ref('adjustments/' + key).remove();
+}
+</script>
+</body>
+</html>
